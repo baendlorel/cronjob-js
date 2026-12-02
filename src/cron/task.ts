@@ -17,6 +17,8 @@ const nextMinuteBoundary = (cx: CronjobContext, from: Date) => {
   return next;
 };
 
+// TODO 1分钟并不长，存储上一次运行的时间（到分钟），如果这一次还是这个分钟，但实际时间和下一分钟很接近，那么按照下一分钟来运行，发生这种修正的时候要加一个日志
+
 /**
  * 每分钟执行一次 fn，返回控制对象
  * - 状态全部放在 cx.jobState / cx.jobTimer 里，本函数不持有模块级状态
