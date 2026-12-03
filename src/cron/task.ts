@@ -17,12 +17,23 @@ const nextMinuteBoundary = (cx: CronjobContext, from: Date) => {
   return next;
 };
 
-// TODO 1分钟并不长，存储上一次运行的时间（到分钟），如果这一次还是这个分钟，但实际时间和下一分钟很接近，那么按照下一分钟来运行，发生这种修正的时候要加一个日志
+/** 不等待、不重试；同步抛错和 reject 都只记一条 Error，不能打断调度链 */
+const fire = (cx: CronjobContext, label: string, call: (a: any) => void | Promise<void>, a: any) => {
+  try {
+    const ret = call(a);
+    if (ret && typeof ret.catch === 'function') {
+      ret.catch((e) => cx.log.err(label, e));
+    }
+  } catch (e) {
+    cx.log.err(label, e);
+  }
+};
 
 /**
  * 每分钟执行一次 fn，返回控制对象
- * - 状态全部放在 cx.jobState / cx.jobTimer 里，本函数不持有模块级状态
+ * - 状态全部放在 cx.jobState / cx.jobTimer / cx.lastRun 里，本函数不持有模块级状态
  * - 每次调度都重新读 cx.jobState，因此 stop/resume 在任意时刻都生效
+ * - cx.lastRun 用来去重（同一分钟只跑一次）和发现漏跑（距上次超过一分钟）
  */
 export function runTask(cx: CronjobContext, fn: (now: Date) => void | Promise<void>): TaskController {
   const schedule = () => {
@@ -33,7 +44,7 @@ export function runTask(cx: CronjobContext, fn: (now: Date) => void | Promise<vo
 
     const now = new Date();
     const nextMinute = nextMinuteBoundary(cx, now);
-    const delta = nextMinute.getTime() - now.getTime() + cx.scheduleCorrection;
+    const delta = nextMinute.getTime() - now.getTime();
 
     cx.jobTimer = setTimeout(() => {
       // 定时器已经触发，句柄作废；stop 时靠它判断是否还有待触发的定时器
@@ -62,14 +73,26 @@ export function runTask(cx: CronjobContext, fn: (now: Date) => void | Promise<vo
       // 先排下一轮：fn 抛错或异步 reject 都不能打断调度链（否则整条链就断了）
       schedule();
 
-      try {
-        const ret = fn(noSecondDate);
-        // 只用一条 Error 记录，不重试、不告警，等下一分钟即可
-        if (ret && typeof ret.catch === 'function') {
-          ret.catch((e) => cx.log.err(`Task tick failed:`, e));
+      const lastRun = cx.lastRun;
+      // 同一分钟已经跑过（时钟回拨等）：不重复跑
+      if (noSecondDate.getTime() <= lastRun.getTime()) {
+        cx.log.warn(`dup trigger ${cx.timeFormat.format(lastRun)}`);
+        return;
+      }
+      cx.lastRun = noSecondDate;
+
+      // 只用一条 Error 记录，不重试、不告警，等下一分钟即可
+      fire(cx, `Task tick failed:`, fn, noSecondDate);
+
+      // 0 表示还没跑过（启动或 resume 之后），不算漏跑
+      // FIXME 这里有可能为负数吗
+      const missed = lastRun.getTime() === 0 ? 0 : (noSecondDate.getTime() - lastRun.getTime()) / 60000 - 1;
+      if (missed > 0) {
+        cx.log.warn(`missed ${missed} minute(s) since ${cx.timeFormat.format(lastRun)}`);
+        const onMissedRun = cx.onMissedRun;
+        if (onMissedRun) {
+          fire(cx, `onMissedRun failed:`, onMissedRun, { lastRun, now: noSecondDate, missed });
         }
-      } catch (e) {
-        cx.log.err(`Task tick failed:`, e);
       }
     }, delta);
   };
@@ -92,6 +115,10 @@ export function runTask(cx: CronjobContext, fn: (now: Date) => void | Promise<vo
     resume() {
       if (cx.jobState === CronjobState.Stopped) {
         return;
+      }
+      // 暂停期间 lastRun 不更新，恢复后的第一次运行不能算漏跑；对已在运行的重复 resume 不重置
+      if (cx.jobState === CronjobState.Paused) {
+        cx.lastRun = new Date(0);
       }
       cx.jobState = CronjobState.Running;
       // 暂停期间定时器没有停，所以这里只需要恢复状态即可；

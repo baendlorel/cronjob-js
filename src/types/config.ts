@@ -2,6 +2,15 @@ import type { CronjobState, Tag } from '../consts.js';
 import type { CronjobLogger } from './global.js';
 import type { Runtime } from '../context/interpreter.js';
 
+export interface MissedRunInfo {
+  /** 上一次实际运行的分钟 */
+  lastRun: Date;
+  /** 本次运行的分钟 */
+  now: Date;
+  /** 中间被跳过的分钟数 */
+  missed: number;
+}
+
 export interface UserCronjobConfig {
   /**
    * 扫描任务脚本的目录
@@ -48,11 +57,13 @@ export interface UserCronjobConfig {
   jobcwd: string | ((scriptPath: string) => string);
 
   /**
-   * 为了避免极端情况下setTimeout略微提早一点点触发。让调度多等一小会的毫秒数
-   *
-   * 默认值为1毫秒
+   * 发现漏跑时的回调：距上一次运行超过一分钟，中间的分钟被跳过了
+   * - 只通知，不补跑
+   * - 可以是 async，但不会被等待；抛错或 reject 只记 Error 日志
+   * - 刚启动、`resume()` 之后的第一次运行不算漏跑
+   * - 不管有没有设置，都会记一条 `[WARN]`
    */
-  scheduleCorrection: number;
+  onMissedRun?: (info: MissedRunInfo) => void | Promise<void>;
 
   /**
    * 输出日志的函数
@@ -90,5 +101,8 @@ export interface CronjobContext extends UserCronjobConfig {
 
   log: CronjobLogger;
 
+  /**
+   * 上一次运行的分钟；`new Date(0)` 表示还没跑过（启动或 resume 之后）
+   */
   lastRun: Date;
 }

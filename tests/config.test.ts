@@ -67,6 +67,7 @@ describe('createContext — 校验', () => {
     ['logDir', { logDir: 1 }],
     ['jobcwd', { jobcwd: 1 }],
     ['write', { write: 1 }],
+    ['onMissedRun', { onMissedRun: 1 }],
     ['include', { include: 'x' }],
     ['include', { include: [1] }],
     ['exclude', { exclude: 'x' }],

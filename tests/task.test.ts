@@ -170,3 +170,106 @@ describe('runTask — 错误隔离', () => {
     expect(cx.jobTimer).not.toBeNull();
   });
 });
+
+describe('runTask — lastRun：去重与漏跑', () => {
+  it('records the minute it ran in cx.lastRun', async () => {
+    const { cx } = setup();
+    expect(cx.lastRun.getTime()).toBe(0);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(cx.lastRun.getTime()).toBe(START_MS + 29_500);
+  });
+
+  it('skips a trigger for a minute that already ran and warns', async () => {
+    const { cx, fn, logs } = setup();
+    // lastRun 已经不早于本次触发的分钟（比如时钟在调度和触发之间被拨回）
+    cx.lastRun = new Date(START_MS + 29_500);
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(fn).not.toHaveBeenCalled();
+    expect(logs.some((l) => l.tag === '[WARN]' && String(l.args[0]).startsWith('dup trigger'))).toBe(true);
+    expect(cx.jobTimer).not.toBeNull();
+
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not report a miss for consecutive minutes or the first run', async () => {
+    const onMissedRun = vi.fn();
+    const { cx, fn } = setup();
+    cx.onMissedRun = onMissedRun;
+    await vi.advanceTimersByTimeAsync(MINUTE * 3);
+    expect(fn).toHaveBeenCalledTimes(3);
+    expect(onMissedRun).not.toHaveBeenCalled();
+  });
+
+  it('reports a miss when minutes were skipped, with the info, and still runs fn', async () => {
+    const onMissedRun = vi.fn();
+    const { cx, fn, logs } = setup();
+    cx.onMissedRun = onMissedRun;
+    await vi.advanceTimersByTimeAsync(30_000); // 12:01
+    const lastRun = cx.lastRun;
+
+    // 事件循环卡住，下一次触发时已经是 3 分钟之后
+    vi.setSystemTime(lastRun.getTime() + 3 * MINUTE + 10_000);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+
+    expect(fn).toHaveBeenCalledTimes(2);
+    expect(onMissedRun).toHaveBeenCalledTimes(1);
+    const info = onMissedRun.mock.calls[0][0];
+    expect(info.lastRun).toEqual(lastRun);
+    expect(info.now).toEqual(cx.lastRun);
+    expect(info.missed).toBe(2 + (info.now.getTime() - lastRun.getTime() - 3 * MINUTE) / MINUTE);
+    expect(info.missed).toBeGreaterThanOrEqual(2);
+    expect(logs.some((l) => l.tag === '[WARN]' && String(l.args[0]).startsWith('missed'))).toBe(true);
+  });
+
+  it('logs a miss even without onMissedRun', async () => {
+    const { cx, logs } = setup();
+    await vi.advanceTimersByTimeAsync(30_000);
+    vi.setSystemTime(cx.lastRun.getTime() + 3 * MINUTE + 10_000);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(logs.some((l) => l.tag === '[WARN]' && String(l.args[0]).startsWith('missed'))).toBe(true);
+  });
+
+  it('does not await onMissedRun and logs its sync throw and rejection', async () => {
+    const { cx, fn, logs } = setup();
+    cx.onMissedRun = vi.fn(() => Promise.reject(new Error('hook boom')));
+    await vi.advanceTimersByTimeAsync(30_000);
+    vi.setSystemTime(cx.lastRun.getTime() + 3 * MINUTE + 10_000);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    await vi.runAllTicks();
+    expect(logs.filter((l) => l.args[0] === 'onMissedRun failed:')).toHaveLength(1);
+
+    cx.onMissedRun = () => {
+      throw new Error('sync boom');
+    };
+    vi.setSystemTime(cx.lastRun.getTime() + 3 * MINUTE + 10_000);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(logs.filter((l) => l.args[0] === 'onMissedRun failed:')).toHaveLength(2);
+    expect(fn).toHaveBeenCalledTimes(3);
+    expect(cx.jobTimer).not.toBeNull();
+  });
+
+  it('resume after pause does not count the paused minutes as missed', async () => {
+    const onMissedRun = vi.fn();
+    const { task, cx } = setup();
+    cx.onMissedRun = onMissedRun;
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    task.pause();
+    await vi.advanceTimersByTimeAsync(MINUTE * 3);
+    task.resume();
+    expect(cx.lastRun.getTime()).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(onMissedRun).not.toHaveBeenCalled();
+  });
+
+  it('resume on an already running task keeps lastRun', async () => {
+    const { task, cx } = setup();
+    await vi.advanceTimersByTimeAsync(30_000);
+    const lastRun = cx.lastRun;
+    task.resume();
+    expect(cx.lastRun).toBe(lastRun);
+  });
+});

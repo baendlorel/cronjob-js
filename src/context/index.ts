@@ -51,7 +51,7 @@ export function createContext(
     include = DEFAULTS.include,
     exclude = DEFAULTS.exclude,
     timezone = DEFAULTS.timezone,
-    scheduleCorrection = 1,
+    onMissedRun,
     write,
   } = Object(rawConfig) as UserCronjobConfig;
 
@@ -63,16 +63,16 @@ export function createContext(
     throw new TypeError('`logDir` must be a string');
   }
 
-  if (typeof scheduleCorrection !== 'number') {
-    throw new TypeError('`scheduleCorrection` must be a number');
-  }
-
   if (typeof jobcwd !== 'string' && typeof jobcwd !== 'function') {
     throw new TypeError('`jobcwd` must be a string or a function');
   }
 
   if (write !== undefined && typeof write !== 'function') {
     throw new TypeError('`write` must be a function');
+  }
+
+  if (onMissedRun !== undefined && typeof onMissedRun !== 'function') {
+    throw new TypeError('`onMissedRun` must be a function');
   }
 
   // 用 Intl 构造一次来校验时区，非法时区会抛 RangeError
@@ -102,7 +102,7 @@ export function createContext(
     dir: absDir,
     logDir: absLogDir,
     jobcwd: jobcwdFn,
-    scheduleCorrection,
+    onMissedRun,
     include,
     exclude,
     timezone,
@@ -110,6 +110,7 @@ export function createContext(
     runtime,
     jobState: CronjobState.Running,
     jobTimer: null,
+    lastRun: new Date(0),
     write: writer,
     log: createLogger(writer),
   };

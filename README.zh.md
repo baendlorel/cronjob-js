@@ -45,7 +45,7 @@ npm i krontab
 
 ```js
 // @cron 0 3 * * * # 每天凌晨三点
-console.log('backup', new Date().toISOString());
+console.log("backup", new Date().toISOString());
 ```
 
 在项目根目录启动 runner：
@@ -53,9 +53,9 @@ console.log('backup', new Date().toISOString());
 对于外面的main.js
 
 ```js
-import { cronjob } from 'krontab';
+import { cronjob } from "krontab";
 
-const task = await cronjob({ dir: './cronjob' });
+const task = await cronjob({ dir: "./cronjob" });
 ```
 
 交给 pm2 保活：
@@ -108,7 +108,7 @@ cron 表达式写在**文件头注释**里 —— 从第 1 行到第一行正式
 ```js
 // @cron 0 9 * * *
 // @cron 30 18 * * 1-5 工作日下班
-console.log('two independent schedules in one file');
+console.log("two independent schedules in one file");
 ```
 
 ```sh
@@ -206,6 +206,7 @@ echo "every five minutes"
   ```
 
   进程根本没启动起来时，`[ERROR]` 用 `pid=-1`。
+
 - **时间戳**是 `timezone` 下的 `yyyy/MM/dd HH:mm:ss.SSS`（即 `zh-CN` 的 `Intl.DateTimeFormat` 输出）。
 - **任务日志**：`<logDir>/<相对路径>.log`，追加写入，`.log` 后缀接在完整文件名之后（`daily/report.js` → `<logDir>/daily/report.js.log`）。任务自己的 stdout/stderr 都写这里；pid 只出现在主日志里。
 - **调试**：每轮只要至少找到一个脚本，就用 `[DEBUG] Start` / `[DEBUG] Finished in Nms` 包起来。`dir` 里没有匹配脚本时改为输出 `[INFO] No scripts found.`，不输出这一对。
@@ -216,7 +217,7 @@ echo "every five minutes"
 
 ```js
 await cronjob({
-  dir: './cronjob',
+  dir: "./cronjob",
   write(tag, ...args) {
     myLogger.log(tag, ...args);
   },
@@ -248,15 +249,16 @@ await cronjob({
 
 ### `UserCronjobConfig`
 
-| 选项       | 类型                                       | 默认值                                   | 说明                                                                                                                           |
-| ---------- | ------------------------------------------ | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `dir`      | `string`                                   | `process.cwd()`                          | 扫描任务脚本的目录，不存在则创建。                                                                                             |
-| `logDir`   | `string`                                   | 与 `dir` 相同                            | 任务日志目录，不存在则创建。                                                                                                   |
-| `include`  | `string[]`                                 | `['**/*.{ts,js,sh,cts,mts,cjs,mjs,py}']` | 匹配任务脚本的 glob（传给 `fs.glob`）。                                                                                        |
-| `exclude`  | `string[]`                                 | 见下文                                   | 排除的 glob（作为 `exclude` 传给 `fs.glob`）。                                                                                 |
-| `timezone` | `string`                                   | `'Asia/Shanghai'`                        | 用于 cron 匹配和 `timeFormat` 时间戳的 IANA 时区。见[夏令时](#夏令时)。                                                        |
-| `jobcwd`   | `string \| (scriptPath: string) => string` | 与 `dir` 相同                            | spawn 出来的任务的 cwd。传函数可以按脚本路径动态决定。                                                                         |
-| `write`    | `(tag: Tag, ...args: any[]) => void`       | `console.log(time, tag, ...args)`        | 主日志的输出位置。`tag` 是 `[INFO]` `[WARN]` `[ERROR]` `[SPAWN]` `[EXIT]` `[DEBUG]` 之一。默认写 stdout，时间戳用 `timezone`。 |
+| 选项          | 类型                                                                            | 默认值                                   | 说明                                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `dir`         | `string`                                                                        | `process.cwd()`                          | 扫描任务脚本的目录，不存在则创建。                                                                                             |
+| `logDir`      | `string`                                                                        | 与 `dir` 相同                            | 任务日志目录，不存在则创建。                                                                                                   |
+| `include`     | `string[]`                                                                      | `['**/*.{ts,js,sh,cts,mts,cjs,mjs,py}']` | 匹配任务脚本的 glob（传给 `fs.glob`）。                                                                                        |
+| `exclude`     | `string[]`                                                                      | 见下文                                   | 排除的 glob（作为 `exclude` 传给 `fs.glob`）。                                                                                 |
+| `timezone`    | `string`                                                                        | `'Asia/Shanghai'`                        | 用于 cron 匹配和 `timeFormat` 时间戳的 IANA 时区。见[夏令时](#夏令时)。                                                        |
+| `jobcwd`      | `string \| (scriptPath: string) => string`                                      | 与 `dir` 相同                            | spawn 出来的任务的 cwd。传函数可以按脚本路径动态决定。                                                                         |
+| `onMissedRun` | `(info: { lastRun: Date; now: Date; missed: number }) => void \| Promise<void>` | 无                                       | 距上次运行跳过了一分钟以上时调用。只通知，不补跑。可以是 async，但不会被等待；抛错或 reject 只记 `[ERROR]`。                   |
+| `write`       | `(tag: Tag, ...args: any[]) => void`                                            | `console.log(time, tag, ...args)`        | 主日志的输出位置。`tag` 是 `[INFO]` `[WARN]` `[ERROR]` `[SPAWN]` `[EXIT]` `[DEBUG]` 之一。默认写 stdout，时间戳用 `timezone`。 |
 
 非法配置会抛 `TypeError` 并指明选项名（`dir`、`logDir`、`include` 等）；未知的 `timezone` 会由 `Intl.DateTimeFormat` 抛 `RangeError`。
 
@@ -268,14 +270,14 @@ await cronjob({
 
 ```js
 [
-  '**/node_modules/',
-  '**/.git/',
-  '**/.vscode/',
-  '**/.claude/',
-  '**/__pycache__/',
-  '**/dist/',
-  '**/dist-tsc/',
-  '**/coverage/',
+  "**/node_modules/",
+  "**/.git/",
+  "**/.vscode/",
+  "**/.claude/",
+  "**/__pycache__/",
+  "**/dist/",
+  "**/dist-tsc/",
+  "**/coverage/",
 ];
 ```
 
@@ -287,9 +289,9 @@ await cronjob({
 
 ```ts
 interface TaskController {
-  stop(): void;    // 清掉待触发的定时器，状态置为 Stopped；之后再 resume() 无效
-  pause(): void;   // 定时器继续走，但不执行回调
-  resume(): void;  // 恢复被暂停的 runner
+  stop(): void; // 清掉待触发的定时器，状态置为 Stopped；之后再 resume() 无效
+  pause(): void; // 定时器继续走，但不执行回调
+  resume(): void; // 恢复被暂停的 runner
 }
 ```
 
@@ -320,7 +322,7 @@ interface TaskController {
 - **不可以管理进程。** krontab 不会监控、也不会杀任务进程，因为不能额外去控制不属于自己的东西。
 - **退出码不告警。** 退出都有日志，可以查看日志。
 - **没有任务生命周期回调。** 没有「任务开始」「任务结束」的回调；极简的调度器不应该有这些。
-- **定时器按分钟对齐，不是按秒。** 进程忙或主机跨边界挂起时，tick 会在事件循环轮到它时发生，漏掉的那一分钟不补。
+- **定时器按分钟对齐，不是按秒。** 进程忙或主机跨边界挂起时，tick 会在事件循环轮到它时发生，漏掉的那一分钟不补，只会记 `[WARN] missed N minute(s) since ...` 并调用 `onMissedRun`；启动和 `resume()` 之后的第一次不算漏跑。它只能在下一次 tick 时发现，不能替代对进程本身的监控。同一分钟被触发第二次会跳过并记 `[WARN] dup trigger ...`。
 - **并发数限制。** krontab 不会限制你，限制你的是系统，以`ulimit -u`查看最大进程数。总之同一时间触发太多是不好的。但几十几百个还是没问题的。
 
 krontab 本体非常适合用 pm2 保活。runner 死掉后，直到 pm2 把它重启，否则什么都不会跑。

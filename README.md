@@ -43,15 +43,15 @@ Create a job script, `cronjob/backup.js`:
 
 ```js
 // @cron 0 3 * * * # 每天凌晨三点
-console.log('backup', new Date().toISOString());
+console.log("backup", new Date().toISOString());
 ```
 
 Start the runner from your project root, in `main.js`:
 
 ```js
-import { cronjob } from 'krontab';
+import { cronjob } from "krontab";
 
-const task = await cronjob({ dir: './cronjob' });
+const task = await cronjob({ dir: "./cronjob" });
 ```
 
 Then let pm2 keep it alive:
@@ -86,7 +86,7 @@ Files with no `@cron` line are reported with `[WARN] No cron expression: <path>`
 
 The cron expression goes in the **header comment** — from line 1 until the first line of real code. For `.ts`/`.js` use `//` or `/** */`, for `.sh` use `#`. Blank lines and other comment lines inside that header are fine; they do not end it. In a `/* */` block every body line must start with `*` — that is the conventional style (and what most editors and formatters produce). A `/*` block whose body has no `*` prefix is **not** a header: the first such line ends it, so no `@cron` is seen and the file is silently not scheduled.
 
-`@cronbegin` / `@cronend` are matched **anywhere in a header line**, including prose. A comment that merely mentions them (`` // see @cronend ``) is treated as the marker, so the file is rejected with a block error rather than scheduled. This is deliberate: a file that fails to parse never runs, which is safer than guessing what the author meant. Keep those words out of notes inside a header.
+`@cronbegin` / `@cronend` are matched **anywhere in a header line**, including prose. A comment that merely mentions them (`// see @cronend`) is treated as the marker, so the file is rejected with a block error rather than scheduled. This is deliberate: a file that fails to parse never runs, which is safer than guessing what the author meant. Keep those words out of notes inside a header.
 
 `@cronutc` is `@cron` with the same 5-field expression, but the expression is matched in **UTC** instead of `timezone`. It is a per-line marker: it applies only to the line it is on and does not change how other lines are matched. Use it when a schedule must not shift with daylight saving time:
 
@@ -104,7 +104,7 @@ For `.py` the header may use `#` comments. A `@cron` must sit on one of the `#` 
 ```js
 // @cron 0 9 * * *
 // @cron 30 18 * * 1-5 工作日下班
-console.log('two independent schedules in one file');
+console.log("two independent schedules in one file");
 ```
 
 ```sh
@@ -202,6 +202,7 @@ Everything goes to the runner's stdout (use `pm2 --log` to persist it) plus a pe
   ```
 
   `[ERROR]` uses `pid=-1` when the process never started.
+
 - **Timestamps** are `yyyy/MM/dd HH:mm:ss.SSS` in `timezone` (that is `zh-CN` `Intl.DateTimeFormat` output).
 - **Job log**: `<logDir>/<relative-path>.log`, appended, with the `.log` suffix after the full filename (`daily/report.js` → `<logDir>/daily/report.js.log`). Each job's own stdout/stderr goes here; the pid is only in the runner log.
 - **Debug**: a `[DEBUG] Start` / `[DEBUG] Finished in Nms` pair wraps each tick that found at least one script. If `dir` has no matching scripts the runner logs `[INFO] No scripts found.` instead and skips the pair.
@@ -212,7 +213,7 @@ Replace `write` to send the runner log somewhere else (a file, a logger, pm2's s
 
 ```js
 await cronjob({
-  dir: './cronjob',
+  dir: "./cronjob",
   write(tag, ...args) {
     myLogger.log(tag, ...args);
   },
@@ -244,15 +245,16 @@ The lock name is derived from `dir`, so it is predictable; any local process tha
 
 ### `UserCronjobConfig`
 
-| Option     | Type                                       | Default                                  | Description                                                                                                                                                       |
-| ---------- | ------------------------------------------ | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dir`      | `string`                                   | `process.cwd()`                          | Directory scanned for job scripts. Created if missing.                                                                                                            |
-| `logDir`   | `string`                                   | same as `dir`                            | Where per-job logs are written. Created if missing.                                                                                                               |
-| `include`  | `string[]`                                 | `['**/*.{ts,js,sh,cts,mts,cjs,mjs,py}']` | Glob patterns for job scripts (passed to `fs.glob`).                                                                                                              |
-| `exclude`  | `string[]`                                 | see below                                | Glob patterns to skip (passed to `fs.glob` as `exclude`).                                                                                                         |
-| `timezone` | `string`                                   | `'Asia/Shanghai'`                        | IANA timezone used for cron matching and for the `timeFormat` timestamps. See [Daylight saving time](#daylight-saving-time).                                      |
-| `jobcwd`   | `string \| (scriptPath: string) => string` | same as `dir`                            | Working directory for spawned jobs. Pass a function to derive it per script.                                                                                      |
-| `write`    | `(tag: Tag, ...args: any[]) => void`       | `console.log(time, tag, ...args)`        | Where runner log lines go. `tag` is one of `[INFO]` `[WARN]` `[ERROR]` `[SPAWN]` `[EXIT]` `[DEBUG]`. The default writes to stdout with a timestamp in `timezone`. |
+| Option        | Type                                                                            | Default                                  | Description                                                                                                                                                                          |
+| ------------- | ------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `dir`         | `string`                                                                        | `process.cwd()`                          | Directory scanned for job scripts. Created if missing.                                                                                                                               |
+| `logDir`      | `string`                                                                        | same as `dir`                            | Where per-job logs are written. Created if missing.                                                                                                                                  |
+| `include`     | `string[]`                                                                      | `['**/*.{ts,js,sh,cts,mts,cjs,mjs,py}']` | Glob patterns for job scripts (passed to `fs.glob`).                                                                                                                                 |
+| `exclude`     | `string[]`                                                                      | see below                                | Glob patterns to skip (passed to `fs.glob` as `exclude`).                                                                                                                            |
+| `timezone`    | `string`                                                                        | `'Asia/Shanghai'`                        | IANA timezone used for cron matching and for the `timeFormat` timestamps. See [Daylight saving time](#daylight-saving-time).                                                         |
+| `jobcwd`      | `string \| (scriptPath: string) => string`                                      | same as `dir`                            | Working directory for spawned jobs. Pass a function to derive it per script.                                                                                                         |
+| `onMissedRun` | `(info: { lastRun: Date; now: Date; missed: number }) => void \| Promise<void>` | none                                     | Called when one or more minutes were skipped since the last run. Notification only, nothing is re-run. May be async but is not awaited; a throw or rejection is logged as `[ERROR]`. |
+| `write`       | `(tag: Tag, ...args: any[]) => void`                                            | `console.log(time, tag, ...args)`        | Where runner log lines go. `tag` is one of `[INFO]` `[WARN]` `[ERROR]` `[SPAWN]` `[EXIT]` `[DEBUG]`. The default writes to stdout with a timestamp in `timezone`.                    |
 
 Invalid config throws a `TypeError` naming the option (`dir`, `logDir`, `include`, …); an unknown `timezone` throws a `RangeError` from `Intl.DateTimeFormat`.
 
@@ -264,14 +266,14 @@ Matching is done purely against the expression, so if you hit a clock jump, swit
 
 ```js
 [
-  '**/node_modules/',
-  '**/.git/',
-  '**/.vscode/',
-  '**/.claude/',
-  '**/__pycache__/',
-  '**/dist/',
-  '**/dist-tsc/',
-  '**/coverage/',
+  "**/node_modules/",
+  "**/.git/",
+  "**/.vscode/",
+  "**/.claude/",
+  "**/__pycache__/",
+  "**/dist/",
+  "**/dist-tsc/",
+  "**/coverage/",
 ];
 ```
 
@@ -283,9 +285,9 @@ If you replace `exclude`, you replace this whole list — there is no merging.
 
 ```ts
 interface TaskController {
-  stop(): void;    // clears the pending timer, sets state to Stopped; resume() is a no-op after this
-  pause(): void;   // the timer keeps ticking but the callback is not run
-  resume(): void;  // resumes a paused runner
+  stop(): void; // clears the pending timer, sets state to Stopped; resume() is a no-op after this
+  pause(): void; // the timer keeps ticking but the callback is not run
+  resume(): void; // resumes a paused runner
 }
 ```
 
@@ -316,7 +318,7 @@ These are deliberate, not missing features:
 - **No process management.** krontab does not watch or kill job processes; it should not take control of things that are not its own.
 - **No exit-code alerts.** Every exit is logged; read the log if you care.
 - **No job lifecycle hooks.** There is no callback for "job started" or "job finished"; a minimal scheduler should not have them.
-- **The timer is minute-aligned, not second-aligned.** If the process is busy or the host is suspended across a boundary, the tick happens when the event loop gets to it, and there is no catch-up for the missed minute.
+- **The timer is minute-aligned, not second-aligned.** If the process is busy or the host is suspended across a boundary, the tick happens when the event loop gets to it, and there is no catch-up for the missed minute. The skip is reported as `[WARN] missed N minute(s) since ...` and through `onMissedRun`; the first run after start or `resume()` never counts as a miss. It can only be noticed at the next tick, so it does not replace watching the process itself. A second trigger for a minute that already ran is skipped with `[WARN] dup trigger ...`.
 - **Maximum concurrency is system-limited.** krontab does not impose a limit on how many jobs can run simultaneously; the limit is determined by the system, e.g., `ulimit -u` for the maximum number of processes. Triggering too many jobs at the same time is generally not recommended, but dozens or hundreds are usually fine.
 
 krontab itself is best kept alive by pm2. If the runner dies, nothing runs until pm2 restarts it.

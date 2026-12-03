@@ -25,8 +25,8 @@ export { UserCronjobConfig };
  */
 export async function cronjob(config?: Partial<UserCronjobConfig>): Promise<TaskController> {
   const cx = createContext(config);
-  cx.log.info(`Config loaded: ${JSON.stringify(cx)}`);
   cx.lastRun = new Date(0);
+  cx.log.info(`Config loaded: ${JSON.stringify(cx)}`);
 
   if (process.argv.includes('--list') || process.argv.includes('-l')) {
     // 列出所有任务看一下效果就退出
