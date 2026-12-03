@@ -13,7 +13,7 @@ export interface TaskController {
 /** 下一分钟边界（本地毫秒截断到分钟） */
 const nextMinuteBoundary = (cx: CronjobContext, from: Date) => {
   const next = new Date(from.getTime() + 60000);
-  next.setSeconds(0, cx.scheduleCorrection);
+  next.setSeconds(0, 0);
   return next;
 };
 
@@ -33,6 +33,7 @@ export function runTask(cx: CronjobContext, fn: (now: Date) => void | Promise<vo
 
     const now = new Date();
     const nextMinute = nextMinuteBoundary(cx, now);
+    const delta = nextMinute.getTime() - now.getTime() + cx.scheduleCorrection;
 
     cx.jobTimer = setTimeout(() => {
       // 定时器已经触发，句柄作废；stop 时靠它判断是否还有待触发的定时器
@@ -70,7 +71,7 @@ export function runTask(cx: CronjobContext, fn: (now: Date) => void | Promise<vo
       } catch (e) {
         cx.log.err(`Task tick failed:`, e);
       }
-    }, nextMinute.getTime() - now.getTime());
+    }, delta);
   };
 
   schedule();

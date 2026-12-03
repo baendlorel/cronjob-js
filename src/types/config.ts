@@ -48,9 +48,9 @@ export interface UserCronjobConfig {
   jobcwd: string | ((scriptPath: string) => string);
 
   /**
-   * 为了避免极端情况下，setTimeout略微提早一点点触发，进行时间修正的毫秒数
+   * 为了避免极端情况下setTimeout略微提早一点点触发。让调度多等一小会的毫秒数
    *
-   * 默认值为1
+   * 默认值为1毫秒
    */
   scheduleCorrection: number;
 
@@ -89,4 +89,6 @@ export interface CronjobContext extends UserCronjobConfig {
   jobTimer: ReturnType<typeof setTimeout> | null;
 
   log: CronjobLogger;
+
+  lastRun: Date;
 }
