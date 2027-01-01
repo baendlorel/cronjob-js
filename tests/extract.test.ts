@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { Tag } from '../src/consts.js';
+import { matches } from '../src/cron/parse.js';
 import { getJobItem } from '../src/syntax/extract.js';
 import { createTestContext, logsOf } from './helpers.js';
 
@@ -57,6 +58,44 @@ describe('getJobItem — 头部识别', () => {
     expect(
       expsOf(['/**', ' * @cron 0 9 * * 1-5 工作日', ' */', 'console.log(1)'].join('\n')),
     ).toEqual([{ exp: '0 9 * * 1-5', group: 0 }]);
+  });
+});
+
+describe('getJobItem — Python 文件头', () => {
+  const pyExps = (content: string) => {
+    const { item: job } = item(content, '/virtual/dir/job.py');
+    return job?.flatCronGroups.map((g) => g.cron.stringify());
+  };
+
+  it('scans # @cron lines after a multi-line docstring', () => {
+    const content = [
+      '#!/usr/bin/env python3',
+      '"""',
+      'Daily backup script.',
+      '"""',
+      '# @cron 0 3 * * *',
+      'print("backup")',
+    ].join('\n');
+    expect(pyExps(content)).toEqual(['0 3 * * *']);
+  });
+
+  it('ignores @cron inside docstrings (single or multi-line) and schedules # @cron at 03:00, not 09:00', () => {
+    const content = [
+      '#!/usr/bin/env python3',
+      '"""',
+      '# @cron 0 9 * * *',
+      '"""',
+      "''' @cron 0 9 * * * '''",
+      '# @cron 0 3 * * *',
+      'print("hi")',
+    ].join('\n');
+    expect(pyExps(content)).toEqual(['0 3 * * *']);
+
+    const { item: job } = item(content, '/virtual/dir/job.py');
+    expect(job).not.toBeNull();
+    const at = (iso: string) => matches(job!.flatCronGroups[0].cron, new Date(iso));
+    expect(at('2026-11-23T03:00:00+08:00')).toBe(true);
+    expect(at('2026-11-23T09:00:00+08:00')).toBe(false);
   });
 });
 

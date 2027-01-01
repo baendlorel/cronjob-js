@@ -119,14 +119,29 @@ export function getJobItem(cx: CronjobContext, filepath: string, content: string
     return null;
   }
 
-  // 第一行放行shebang
-  const firstNotAllowedIndex = lines.findIndex((v) => !allowFn(v));
-  if (firstNotAllowedIndex !== -1) {
-    // 切除到第一行正式代码为止，上面的都可以用来记录@cron
-    lines = lines.slice(0, firstNotAllowedIndex);
+  // 切除到第一行正式代码为止；.py 的 docstring 定界行和正文不截断文件头，但也不扫描 @cron
+  let end = lines.length;
+  let pyQuote: string | null = null;
+  const scanLines: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (pyQuote !== null) {
+      if (line.includes(pyQuote)) pyQuote = null;
+      continue;
+    }
+    if (!allowFn(line)) {
+      end = i;
+      break;
+    }
+    if (ext === '.py' && (line.startsWith("'''") || line.startsWith('"""'))) {
+      const q = line.slice(0, 3);
+      if (!line.slice(3).includes(q)) pyQuote = q;
+      continue;
+    }
+    scanLines.push(line);
   }
 
-  if (lines.length === 0) {
+  if (end === 0) {
     return null;
   }
 
@@ -136,7 +151,7 @@ export function getJobItem(cx: CronjobContext, filepath: string, content: string
 
   let inCronBlock = false;
   let group = 0;
-  for (const line of lines) {
+  for (const line of scanLines) {
     const extracted = extractCron(cx, line, inCronBlock, relativePath);
     // 忽略空的
     if (!extracted) {
